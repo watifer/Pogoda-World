@@ -252,26 +252,33 @@ prognoza = licznik par, max, mean, timestamp maksimum):
 | `coverage_and_forecast_changed` | 407 | 27,4% |
 | `not_comparable` | 0 | 0% |
 
-Rozliczenie względem raportu końcowego audytu: audyt podał (877/271/202/136)
-przy słabiej udokumentowanej definicji („tylko prognoza” = ten sam status
-i |Δmax| ≥ 1 °C). Przy definicji audytowej odtwarzam w S1: stable **877** ✓,
-forecast-only **202** ✓, coverage-only 231 (audyt: 271), oba 176 (audyt: 136) —
-rozjazd 40 par między dwiema ostatnimi klasami, najpewniej przez zaokrąglenie
-`max_abs_spread_c` do 0,1 °C w zapisanych payloadach względem analizy audytu.
-Mianownik 1486 i dwie klasy główne odtwarzają się co do sztuki; do S2 rekomenduję
-jednoznaczną definicję z niniejszej sekcji (sekcja 18).
+Suma kontrolna: 526 + 553 + 0 + 407 + 0 = **1486** (pełny mianownik;
+526 + 553 + 0 + 407 = 1486 przy pustej klasie `not_comparable`).
+
+Obowiązującą definicją stabilności jest wyłącznie definicja zaakceptowana
+w **D-S0-8** (klasy powyżej). Liczby raportu końcowego audytu —
+**877 / 271 / 202 / 136** — są historycznymi wynikami innej metodologii
+(wcześniejsza, odmienna definicja zmian pokrycia i prognozy). Nie porównuje
+się ich bezpośrednio z klasyfikacją wg D-S0-8 i nie zmienia to zaakceptowanej
+definicji; do S2 rekomenduję definicję D-S0-8 z niniejszej sekcji (sekcja 18).
 
 ## 12. Weryfikacja DailyPick
 
-**Payload-time pick nie istnieje w pakiecie**: payloady nie zawierają kluczy
-`daily_pick*`/`pick_hours*` (zweryfikowano grepem po surowych plikach i inspekcją
-struktury). Porównanie payload-time `source`/`marker` z odtworzonym jest więc
-niemozliwe: **1710/1710 payload-dni = `pick_not_comparable`**
-(przyczyna: `payload_contains_no_stored_pick`). Nie wolno udawać porównania,
-którego druga strona nie istnieje.
+Trzy fakty należy rozdzielić:
 
-Odtworzony pick prawdziwą funkcją `pick_hours_for_daily_summary` (z zapisanym
-`daily_diag`, jak produkcyjnie w layoutach):
+1. **Payloady nie zapisują wyniku DailyPick** — `payload_pick_persisted=false`.
+   W pakiecie nie ma kluczy `daily_pick*`/`pick_hours*` (zweryfikowano grepem
+   po surowych plikach i inspekcją struktury).
+2. **Bezpośrednie porównanie z zapisanym polem payloadu jest niemożliwe**:
+   **1710/1710 payload-dni = `pick_not_comparable`**
+   (przyczyna: `payload_contains_no_stored_pick`). `pick_not_comparable`
+   **nie jest dowodem niezgodności** — nie istnieje zapisana strona porównania.
+3. **Offline’owe porównanie `direct_pick_replay` vs wynik picka użyty przez
+   layout: `DailyPick/layout equality: not verified in S1`** (stan na koniec
+   S1; patrz akapit ograniczenia niżej).
+
+Odtworzony pick (`direct_pick_replay`) prawdziwą funkcją
+`pick_hours_for_daily_summary` (z zapisanym `daily_diag`):
 
 - `source="yrno"`, `marker=""`: 220/1710 (12,9%) — reguła główna
   (`n_yr ≥ 18 ∧ len(hy_day) ≥ 6`);
@@ -280,6 +287,19 @@ Odtworzony pick prawdziwą funkcją `pick_hours_for_daily_summary` (z zapisanym
 
 Rekordy shadow trzymają wyłącznie bezpieczny spis picka: `source`, `marker`,
 liczbę godzin i zakres pierwszej/ostatniej godziny (bez rekordów godzinowych).
+
+**Ograniczenie porównania layoutowego.** Inspekcja kodu wykazała, że ścieżka
+`prepare_future_layout_data` woła tę samą czystą funkcję
+`daily_source.pick_hours_for_daily_summary` na kopiach godzin payloadu
+i zapisanym `daily_diag`, bez sieci, OWM, coast, renderowania, wysyłki
+ani zapisu produkcyjnego cache — porównanie da się więc wykonać bezpiecznie
+offline przez przechwycenie wywołań picka w layout replayu na prawdziwych
+payloadach. W bieżącym środowisku sesji poprawkowej dane robocze S1
+(payloady poza repo) są niedostępne, dlatego empirycznego porównania
+per payload/run **nie wykonano** i pozostaje ono oznaczone jako
+`not verified in S1`. Analityczny zbieg ścieżek w jednej deterministycznej
+funkcji na wejściach równych co do wartości nie zastępuje empirycznej
+weryfikacji i nie jest tu raportowany jako dowód równości.
 
 ## 13. Niezależność konsumentów
 
@@ -345,10 +365,14 @@ Rozmiary:
 - pamięć: szczyt `tracemalloc` przy replayu pierwszego payloadu ~202 KB
   (przyrost śledzenia alokacji — rząd wielkości, nie pomiar produkcyjny).
 
-Kalibracja limitu S0 (20 MB/dobę): przy ~1,5 KB na payload-dzień limit odpowiada
-rzędu 880 runom/dobę (15 dni × 1,5 KB × runy) — znacznie powyżej skali pakietu
-audytowego (~13 runów/dobę). Ostateczną kalibrację pozostawiono decyzji po S1
-przed S2 (D-S0-4); liczby S1 są do tego wystarczające.
+Kalibracja limitu S0 (20 MB/dobę): przy **~1,5 KB na payload-dzień**
+i **~23 KB na run** limit odpowiada orientacyjnie **~880 runom/dobę**
+(20 MB ÷ ~23 KB/run) — znacznie powyżej skali pakietu audytowego
+(~13 runów/dobę). Doprecyzowanie statusu liczb: limit 20 MB i retencja
+14 dni są **zaakceptowanym planem S0** (D-S0-4); ich kalibracja operacyjna
+nastąpi dopiero przed S2; obecne dane **nie określają rzeczywistej liczby
+runów produkcyjnych na Oracle** — „~880 runów/dobę” jest wyłącznie
+równoważnością rozmiaru rekordu, nie pomiarem ruchu produkcyjnego.
 
 ## 15. Ograniczenia
 
@@ -365,8 +389,9 @@ przed S2 (D-S0-4); liczby S1 są do tego wystarczające.
    nie wersją interpretera.
 5. **`forecast_source` jednolity** — pakiet zawiera wyłącznie pełne fuzje
    „OpenMeteo + Yr.no”; pokrycia dla źródeł częściowych nie da się policzyć.
-6. **Definicyjny rozjazd stabilności** wobec raportu końcowego audytu rozliczony
-   w sekcji 11 (40 par między klasami coverage-only/both).
+6. **Liczby stabilności raportu końcowego audytu (877/271/202/136)** oznaczone
+   jako historyczne wyniki innej metodologii; obowiązuje wyłącznie definicja
+   D-S0-8 (sekcja 11), bez bezpośredniego porównywania liczb.
 7. **Pełne tabele per-run i per data prognozy** pozostały w pliku roboczym poza
    repo; raport zawiera agregacje z mianownikami i sumy kontrolne. Pliki robocze
    nie są artefaktem repo i nie są deklarowane ich retencję.
@@ -400,15 +425,19 @@ nie błąd replayu).
 
 ## 17. Decyzja: czy warunki S1 spełnione
 
-**Tak — warunki S1 spełnione**, z ograniczeniami z sekcji 15 jawnie przyjętymi
-do wiadomości:
+**S1 spełnione:**
 
-- kompletność rozliczona w 100% (114/114 payloadów, 1710/1710 payload-dni,
-  1486/1486 par runów, sumy kontrolne klas zgodne);
-- legacy odtworzone co do wartości w 1710/1710 dni;
-- matched odtworzone w 1706/1710 dni; 4 różnice wyjaśnione jako granica
-  zaokrąglenia średniej (sekcja 16) — dane wejściowe pakietu są wierne;
-- metryki pokrycia i legacy-vs-matched policzone bez zatwierdzania progów
+- kompletność danych — rozliczona w 100% (114/114 payloadów,
+  1710/1710 payload-dni, sumy kontrolne klas zgodne);
+- replay legacy — odtworzony co do wartości w 1710/1710 dni;
+- replay matched — odtworzony w 1706/1710 dni; 4 różnice wyjaśnione jako
+  granica zaokrąglenia średniej (sekcja 16) — dane wejściowe pakietu są wierne;
+- zgodność wartości — wg nazwanych tolerancji (sekcja 4), bez maskowania;
+- coverage — policzone wg lokalizacji, horyzontu, `forecast_source`,
+  daty prognozy i runu (sekcja 9);
+- rozliczenie 1486 par — 1486/1486 sklasyfikowanych wg D-S0-8 (sekcja 11),
+  z sumą kontrolną 526 + 553 + 0 + 407 = 1486;
+- metryki różnic — legacy vs matched policzone bez zatwierdzania progów
   i bez wyboru max vs mean; kandydat pozostaje `null`/`undefined_by_policy`;
 - niezależność konsumentów potwierdzona statycznie; sygnały rozdzielone
   (`gate_satisfied` jako `sim_*`, `present_in_final_layout`, `not_captured`);
@@ -416,10 +445,17 @@ do wiadomości:
   z D-S0-4 w decyzji przed S2;
 - zero zmian kodu/testów/konfiguracji; zero sieci; zero zapisu produkcyjnego.
 
-Jedyne punkty, których S1 nie mógł rozstrzygnąć z pakietu: payload-time DailyPick
-(brak zapisu) oraz faktyczna obecność sygnałów layoutowych (brak layout replay).
-Oba są ograniczeniami danych/metody, nie blokują warunków S1 — i oba należy
-rozważyć w decyzji o zakresie S2.
+**S1 ograniczone:**
+
+- brak zapisanego DailyPick w payloadach (`payload_pick_persisted=false`) —
+  bezpośrednie porównanie payload-time picka niemożliwe;
+- brak zweryfikowanej równości picka layoutowego —
+  `DailyPick/layout equality: not verified in S1` (sekcja 12);
+- brak suite pytest w sandboxie — strażnik niezależności etapu 2
+  zastąpiono równoważnym grepem (sekcja 15).
+
+**S2 nie rozpoczęte.** Powyższe ograniczenia są ograniczeniami danych/metody,
+nie blokują rozliczenia S1 powyżej — i należy je rozważyć w decyzji o zakresie S2.
 
 ## 18. Rekomendacja osobnej sesji S2
 
@@ -431,12 +467,16 @@ właściciela, z decyzjami do podjęcia przed jej startem:
    lub zawęzić limit i retencję 14 dni przed implementacją emitera.
 2. **Rozstrzygnąć definicję stabilności** do monitorowania w S2: rekomenduję
    definicję D-S0-8 z sekcji 11 (status + liczniki; prognoza = licznik par,
-   max, mean, timestamp maksimum) zamiast słabiej udokumentowanej definicji
-   audytu końcowego (rozjazd 40/1486 par rozliczony w sekcji 11).
-3. **DailyPick w S2**: skoro payload produkcyjny nie zapisuje picka, shadow
-   w S2 powinno zapisywać wyłącznie odtworzony `source`/`marker` picka
-   (realnie produkcyjny, bo liczony z tego samego `daily_diag`) — bez nowych
-   wywołań API i bez doklejania pól do payloadu, zgodnie z D-S0-3.
+   max, mean, timestamp maksimum) jako wyłącznie obowiązującą; liczby
+   877/271/202/136 z raportu końcowego audytu pozostają historycznymi
+   wynikami innej metodologii i nie są podstawą definicji S2.
+3. **DailyPick w S2**: skoro payload produkcyjny nie zapisuje picka
+   (`payload_pick_persisted=false`), shadow w S2 powinno zapisywać wyłącznie
+   odtworzony `source`/`marker` picka (realnie produkcyjny, bo liczony
+   z tego samego `daily_diag`) — bez nowych wywołań API i bez doklejania pól
+   do payloadu, zgodnie z D-S0-3. Empiryczna równość picka layoutowego
+   pozostaje `not verified in S1` (sekcja 12) — do ewentualnej weryfikacji
+   offline w S2, nie jako założenie.
 4. **Sygnały layoutowe**: w S2 pozostać przy `capture_status="not_captured"`
    (D-S0-3) albo świadomie dopisać przechwycenie offline — nie w tym zakresie.
 5. S2 pozostaje wyłącznie telemetrią obserwacyjną: `observation_only`,
