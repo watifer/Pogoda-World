@@ -9,6 +9,7 @@ debug_pogoda.json
 debug_owm.json
 owm_usage.json
 audit_spread.jsonl
+diag_shadow_*.jsonl
 
 # --- Wygenerowane pliki i assety ---
 output/*

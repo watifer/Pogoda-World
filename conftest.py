@@ -14,7 +14,7 @@ def pytest_configure(config):
                 "TG_TOKEN", "TELEGRAM_BOT_TOKEN"):
         os.environ[key] = ""
     for key in ("ENABLE_AUDIT_LOG", "ENABLE_OWM_NOWCAST", "ENABLE_WK_AI_CANDIDATE",
-                "OWM_DEBUG", "DEBUG_PAYLOAD_JSON"):
+                "OWM_DEBUG", "DEBUG_PAYLOAD_JSON", "ENABLE_SHADOW_DIAGNOSTICS"):
         os.environ[key] = "0"
 
 
@@ -24,6 +24,7 @@ def isolate_runtime_artifacts(tmp_path_factory):
     import image_generator
     import main_card
     import owm_nowcast
+    import shadow_diagnostics
     import weather_payload
 
     root = tmp_path_factory.mktemp("runtime")
