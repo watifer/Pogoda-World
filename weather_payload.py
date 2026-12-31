@@ -705,6 +705,24 @@ def build_payload_for_location(
             "error": f"{type(e).__name__}: {e}",
         }
 
+    # S2: diagnostyka shadow (wyłącznie obserwacyjna, domyślnie wyłączona).
+    # Zużywa wyłącznie już policzone daily_diag/daily_diag_matched powyżej;
+    # nie dokleja niczego do payloadu, nie woła layoutów ani API i nie może
+    # przerwać budowy payloadu (emitter dodatkowo izoluje własne błędy).
+    if os.getenv("ENABLE_SHADOW_DIAGNOSTICS", "0") == "1":
+        try:
+            from shadow_diagnostics import emit_shadow_diagnostics
+
+            emit_shadow_diagnostics(
+                daily_diag=daily_diag,
+                daily_diag_matched=daily_diag_matched,
+                hours=forecast_hours,
+                location_name=name,
+                generated_at_local=now_dt.isoformat(timespec="seconds"),
+                forecast_source=forecast_source,
+            )
+        except Exception:
+            pass
 
     owm_live = None
     if ENABLE_OWM_NOWCAST:
