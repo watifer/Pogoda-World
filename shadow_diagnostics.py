@@ -227,7 +227,9 @@ def _append_error_record(exc, location_name, generated_at_local, forecast_source
         path = _shadow_path(_file_date(generated_at_local))
         if path.exists() and path.stat().st_size + len(line.encode("utf-8")) > DAILY_LIMIT_BYTES:
             return
-        with open(path, "a", encoding="utf-8") as fh:
+        # newline="" = brak translacji \n na platformową sekwencję (Windows
+        # dopisywałby \r), żeby rozliczenie limitu bajtów było dokładne wszędzie.
+        with open(path, "a", encoding="utf-8", newline="") as fh:
             fh.write(line)
     except Exception:
         pass
@@ -310,7 +312,8 @@ def emit_shadow_diagnostics(daily_diag, daily_diag_matched, hours, location_name
         # współbieżnych procesach appendujących do tego samego pliku
         # (długowieczny bot + scheduler). Parsery S3 muszą mimo to tolerować
         # ewentualne uszkodzone linie (kwarantanna), nigdy nie wywracać analizy.
-        with open(path, "a", encoding="utf-8") as fh:
+        # newline="" jak wyżej: bajtowo dokładny zapis niezależnie od platformy.
+        with open(path, "a", encoding="utf-8", newline="") as fh:
             fh.write(block)
     except Exception as exc:
         _STATE["write_disabled"] = True
